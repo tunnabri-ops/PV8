@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PV8 — contracts you can check before you ship</title>
+<style>
+  :root { color-scheme: light dark; --line: #8886; --accent: #2563eb; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; max-width: 1100px; margin-inline: auto; }
+  h1 { margin: 0 0 4px; font-size: 28px; }
+  p.sub { margin: 0 0 20px; opacity: .75; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  textarea { width: 100%; min-height: 340px; font-family: ui-monospace, monospace; font-size: 13px;
+    padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; }
+  pre { white-space: pre-wrap; word-break: break-word; border: 1px solid var(--line);
+    border-radius: 10px; padding: 12px; min-height: 340px; margin: 0; font-size: 13px; overflow: auto; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  button, select { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: transparent; color: inherit; cursor: pointer; font-size: 14px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .verdict { font-weight: 700; font-size: 18px; margin-bottom: 8px; }
+  .pass { color: #16a34a; } .fail { color: #dc2626; } .error { color: #d97706; }
+  small { opacity: .7; }
+</style>
+</head>
+<body>
+<h1>PV8</h1>
+<p class="sub">Write the contract above the function. PV8 checks every input in the
+declared domain, shrinks any counterexample, and mutates the body to measure how
+strong the contract really is. Bounded checking, not a proof.</p>
+
+<div class="row">
+  <select id="example" aria-label="Example"></select>
+  <button class="primary" id="check">Check contract</button>
+  <button id="mutate">Check + contract strength</button>
+</div>
+
+<div class="grid">
+  <textarea id="source" spellcheck="false" aria-label="Source with contracts"></textarea>
+  <div>
+    <div class="verdict" id="verdict"></div>
+    <pre id="out">Pick an example, then run a check.</pre>
+  </div>
+</div>
+
+<p><small>Runs locally on 127.0.0.1. The pasted function executes in a vm context
+without require/process — only check code you would run yourself.</small></p>
+
+<script>
+const sourceEl = document.getElementById('source');
+const outEl = document.getElementById('out');
+const verdictEl = document.getElementById('verdict');
+const selectEl = document.getElementById('example');
+let examples = {};
+
+async function loadExamples() {
+  const res = await fetch('/api/examples');
+  const data = await res.json();
+  examples = data.examples;
+  for (const [name, ex] of Object.entries(examples)) {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = ex.title;
+    selectEl.appendChild(opt);
+  }
+  sourceEl.value = examples.clamp.source;
+}
+
+selectEl.addEventListener('change', () => {
+  sourceEl.value = examples[selectEl.value].source;
+  verdictEl.textContent = '';
+  outEl.textContent = 'Ready.';
+});
+
+async function run(path) {
+  verdictEl.textContent = 'Checking…';
+  verdictEl.className = 'verdict';
+  try {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ source: sourceEl.value }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    const r = data.report;
+    verdictEl.textContent = r.verdict.toUpperCase() + ' — ' + r.totals.checked +
+      ' checked, ' + r.totals.skipped + ' skipped, ' + r.totals.failures + ' failing' +
+      (data.mutation && data.mutation.score !== null && data.mutation.score !== undefined
+        ? ' · contract strength ' + data.mutation.score + '/100' : '');
+    verdictEl.className = 'verdict ' + r.verdict;
+    outEl.textContent = data.markdown;
+  } catch (err) {
+    verdictEl.textContent = 'ERROR';
+    verdictEl.className = 'verdict error';
+    outEl.textContent = String(err.message || err);
+  }
+}
+
+document.getElementById('check').addEventListener('click', () => run('/api/check'));
+document.getElementById('mutate').addEventListener('click', () => run('/api/mutate'));
+loadExamples();
+</script>
+</body>
+</html>
