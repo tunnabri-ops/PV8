@@ -1,0 +1,10 @@
+{
+  "name": "pv8",
+  "version": "1.0.0",
+  "description": "Contracts you can check before you ship: @requires/@ensures comments on plain JavaScript functions, checked over declared domains with shrunk counterexamples, plus mutation testing that measures how strong the contract is. No account, no network, zero dependencies.",
+  "license": "MIT",
+  "bin": { "pv8": "src/cli.js" },
+  "scripts": { "start": "node src/cli.js serve", "test": "node --test" },
+  "engines": { "node": ">=18" },
+  "keywords": ["contracts", "design-by-contract", "mutation-testing", "verification", "counterexample", "ai-agents", "mcp", "local-first", "zero-dependency"]
+}
